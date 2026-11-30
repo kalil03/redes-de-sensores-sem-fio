@@ -9,6 +9,8 @@ import threading
 
 from flask import Flask, jsonify, render_template, request
 
+from .passagem import Detector
+
 LOG = logging.getLogger(__name__)
 
 
@@ -34,6 +36,10 @@ def prepara_db(db):
             entregue INTEGER NOT NULL, gateway_ms INTEGER NOT NULL
         )''')
         conn.execute('CREATE INDEX IF NOT EXISTS idx_leituras_no_id ON leituras(no,id)')
+        conn.execute("""CREATE TABLE IF NOT EXISTS passagens (
+            leitura_id INTEGER PRIMARY KEY REFERENCES leituras(id),
+            sentido TEXT NOT NULL CHECK(sentido IN ('entrada','saida'))
+        )""")
 
 
 def interpreta(linha):
@@ -59,11 +65,16 @@ def interpreta(linha):
                 entregue=int(e['entregue']), gateway_ms=e['t_ms'])
 
 
-def grava(db, leitura):
+def grava(db, leitura, detector=None):
     with conecta(db) as conn:
-        conn.execute('''INSERT INTO leituras
+        registro = conn.execute('''INSERT INTO leituras
             (recebido_em,no,seq,tipo,valor,distancia_mm,estado,entregue,gateway_ms)
             VALUES (:recebido_em,:no,:seq,:tipo,:valor,:distancia_mm,:estado,:entregue,:gateway_ms)''', leitura)
+        if detector is not None:
+            sentido = detector.recebe(leitura)
+            if sentido:
+                conn.execute('INSERT INTO passagens VALUES (?, ?)', (registro.lastrowid, sentido))
+
 
 
 class LeitorSerial(threading.Thread):
@@ -91,7 +102,8 @@ class LeitorSerial(threading.Thread):
                 with serial.Serial(self.porta, 115200, timeout=.5, exclusive=True) as porta, \
                         self.arquivo_log.open('a', encoding='utf-8', buffering=1) as log:
                     self.atualiza(conectado=True, erro=None)
-                    # Acumula fragmentos entre timeouts, com limite de memória.
+                    detector = Detector()
+                    # junta os pedacos da serial
                     pending = bytearray()
                     descartar = False
                     while not self.parar.is_set():
@@ -108,7 +120,7 @@ class LeitorSerial(threading.Thread):
                                 try:
                                     leitura = interpreta(linha)
                                     if leitura:
-                                        grava(self.db, leitura)
+                                        grava(self.db, leitura, detector)
                                         with self.lock:
                                             self.status['eventos'] += 1
                                             self.status['ultimo_evento'] = leitura['recebido_em']
@@ -161,6 +173,10 @@ def create_app(db=None, leitor=None):
     def status():
         nodes = []
         with conecta(db) as conn:
+            totais = dict(entrada=0, saida=0)
+            totais.update(conn.execute('SELECT sentido, count(*) FROM passagens GROUP BY sentido'))
+            recentes = conn.execute("""SELECT p.sentido, l.recebido_em FROM passagens p
+                JOIN leituras l ON l.id=p.leitura_id ORDER BY p.leitura_id DESC LIMIT 20""").fetchall()
             for no in (1, 2):
                 row = conn.execute('SELECT * FROM leituras WHERE no=? ORDER BY id DESC LIMIT 1', (no,)).fetchone()
                 item = dict(row) if row else None
@@ -169,7 +185,7 @@ def create_app(db=None, leitor=None):
                                   idade_s=round(idade, 1) if idade is not None else None,
                                   ultima=item))
         serial_status = leitor.snapshot() if leitor else dict(conectado=False, porta=None, erro='Leitor serial não iniciado')
-        return jsonify(serial=serial_status, nos=nodes)
+        return jsonify(serial=serial_status, nos=nodes, totais=totais, passagens=[dict(p) for p in recentes])
 
     return app
 
