@@ -58,7 +58,7 @@ não concede um novo RTS. Esperas continuam atendendo o rádio.
 | Carrier sense | RPD, espera de 200 µs antes da leitura |
 | Canal ocupado | até 10 esperas de 2 a 9 ms; depois nova tentativa |
 | Confirmação fim a fim | até 1500 ms |
-| Envio dos nós | 3,7 s e 4,4 s |
+| Envio dos nós | mudança de faixa ou atualização periódica (3,7 s e 4,4 s) |
 | Estatísticas | a cada 10 s |
 
 PA_LOW foi mantido após os testes de bancada. O canal 103 foi atribuído pelo
@@ -88,7 +88,13 @@ No byte VALOR, 1..200 representa distância em passos de 20 mm, arredondada.
 Zero indica leitura inválida, fora de 20..4000 mm ou com mais de 2 s.
 Resolução de transporte não equivale à precisão física do sensor.
 
-Por enquanto só o nó 1 tem sensor. O nó 2 envia teste, identificado como tal.
+Na montagem do contador, os dois nós têm HC-SR04. Cada nó adianta um envio
+quando a amostra muda de faixa (inválida, até 60 cm, intermediária ou a partir
+de 70 cm). As mensagens periódicas continuam atualizando o painel em repouso.
+O gateway registra o resultado do repasse e o tempo local. O servidor usa a
+ordem desses registros para determinar o sentido. Retransmissões e contenção
+podem atrasar a observação de uma borda. A janela e o rearme estão descritos
+no [README](README.md).
 Os sketches `gateway/gateway.ino`, `no1/no1.ino` e `no2/no2.ino` já definem
 a identificação de cada placa (0..2), sem ajuste manual ao gravar. Usam o
 mesmo código em `firmware/principal.h`, com links para os cabeçalhos no Linux.
@@ -125,7 +131,6 @@ Repetir o ensaio de destino desligado com RTS/CTS e validar os dois sensores.
 Sequência de 4 bits e inicial aleatório não garantem tratamento de pacotes
 antigos após resets ou atraso maior que uma volta da sequência.
 
-Nesta limpeza, os algoritmos e parâmetros foram preservados. Sem placas
-conectadas, a verificação ficou restrita à compilação e aos testes locais.
-As quatro etapas reais (canal limpo, outras equipes, ruído e Wi-Fi) continuam
-pendentes para a montagem final com os dois sensores.
+Na versão do contador, os três sketches compilaram. O ensaio com serial simulada
+levou oito leituras até a API e registrou uma entrada e uma saída no SQLite.
+A caminhada real e as quatro condições de canal ainda precisam de bancada.
