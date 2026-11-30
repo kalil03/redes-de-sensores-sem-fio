@@ -18,6 +18,6 @@
 #define DEBUG_RADIO 1
 
 #ifndef NO2_TEM_SENSOR
-#define NO2_TEM_SENSOR 0 // Ativar só depois de instalar o segundo HC-SR04.
+#define NO2_TEM_SENSOR 1
 #endif
 #define SENSOR_HABILITADO (MEU_ID == 1 || (MEU_ID == 2 && NO2_TEM_SENSOR))

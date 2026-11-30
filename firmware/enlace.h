@@ -8,7 +8,7 @@ RF24 radio(CE_PIN, CSN_PIN);
 
 uint64_t address[2] = { 0x3030303030LL, 0x3030303030LL };
 
-// Byte VALOR do RTS/CTS contém a duração da reserva em ms.
+// reserva em ms
 
 #define ID_GW 0
 #define ID_N1 1
@@ -22,7 +22,7 @@ uint64_t address[2] = { 0x3030303030LL, 0x3030303030LL };
 #define T_RTS          7
 #define T_CTS          8
 
-// Quadro: rede, origem/destino, tipo/seq, valor, CRC (5 bytes).
+// quadro de 5 bytes
 byte meuSeq[3]    = { 0, 0, 0 };
 byte ultimoSeq[3] = { 0xFF, 0xFF, 0xFF };
 
@@ -46,7 +46,7 @@ struct {
   unsigned long nav, csAbort, semReserva;
 } st;
 
-// CRC-8: polinômio 0x07, inicial 0xA7, bytes 0..3.
+// crc dos 4 primeiros bytes
 byte crc8(byte *d, byte n) {
   byte crc = NET_ID;
   for (byte i = 0; i < n; i++) {
@@ -259,7 +259,7 @@ bool aguarda(unsigned long ms, byte destino, byte seq, byte tipoEsperado) {
   return false;
 }
 
-// Cada tentativa exige novo CTS; DATA e seq são preservados no retry.
+// mesma seq, novo cts
 bool enviaComAck(byte destino, byte tipo, byte valor) {
   byte seq = meuSeq[destino];
   meuSeq[destino] = (seq + 1) & 0x0F;

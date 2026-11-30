@@ -103,15 +103,20 @@ void loop() {
 
   static unsigned long tUltimo = 0;
   static byte contador = 0;
-  if (millis() - tUltimo > 3000 + MEU_ID * 700) {
-    tUltimo = millis();
-    byte valor;
+  bool horaDeEnviar = millis() - tUltimo > 3000 + MEU_ID * 700;
 #if SENSOR_HABILITADO
-    valor = valorSensorParaRadio();
-    Serial.print(F("Enviando distancia_2cm=")); Serial.print(valor);
+  byte valor = valorSensorParaRadio();
+  // avisa qdo muda de faixa
+  byte faixa = valor == 0 ? 0 : valor <= 30 ? 1 : valor >= 35 ? 2 : 3;
+  static byte ultimaFaixa = 0;
+  horaDeEnviar |= faixa != ultimaFaixa;
 #else
-    valor = contador;
-    Serial.print(F("Enviando teste=")); Serial.print(valor);
+  byte valor = contador;
+#endif
+  if (horaDeEnviar) {
+    tUltimo = millis();
+#if SENSOR_HABILITADO
+    ultimaFaixa = faixa;
 #endif
     Serial.print(F(" ao no ")); Serial.print(OUTRO_NO); Serial.println(F(" via gateway"));
     if (enviaComAck(ID_GW, T_ENVIA, valor)) {

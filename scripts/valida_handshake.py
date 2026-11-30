@@ -17,7 +17,7 @@ def crc8(data):
 
 def valida(path, node):
     lines = path.read_text(errors='replace').splitlines()
-    # Excluir bytes antigos de antes do reset quando o boot estiver capturado.
+    # ignora o trecho anterior ao reset
     boots = [i for i, line in enumerate(lines) if 'Pronto. MEU_ID' in line]
     if boots:
         lines = lines[boots[-1] + 1:]

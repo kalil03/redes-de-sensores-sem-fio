@@ -17,7 +17,7 @@ static unsigned long sensorUltimoMs = 0;
 static byte sensorValorRadio = 0;
 static unsigned long sensorLeituraMs = 0;
 
-// 1..200 = passos de 20 mm; 0 = leitura inválida ou antiga.
+// passos de 2 cm, zero sem leitura
 static byte valorSensorParaRadio() {
   if (millis() - sensorLeituraMs > 2000) return 0;
   return sensorValorRadio;
@@ -53,7 +53,7 @@ static void processaSensor() {
     unsigned long duracao;
     bool timeout = micros() - sensorDisparoUs >= SENSOR_TIMEOUT_US;
 
-    // AVR: copiar o tempo de 32 bits sem interferência da ISR.
+    // copia o tempo sem cortar a leitura
     ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
       pronto = sensorPronto;
       duracao = sensorDuracao;
