@@ -1,136 +1,115 @@
-# Protocolo de comunicação
+# Protocolo desta branch
 
-## Quadro de 5 bytes
+Cada placa tem um unico sketch: `no1/no1.ino`, `no2/no2.ino` e
+`gateway/gateway.ino`. Configuracao, envio, recepcao e aplicacao estao nesses
+arquivos. O gateway tem ID 0; os sensores tem ID 1 e 2.
 
-| Byte | Conteúdo |
+## Relacao com os exemplos da aula
+
+Os exemplos b e receptor em https://dontpad.com/opt101 usam RTS, CTS, dado
+(MSG) e ACK. Esta branch segue essa troca de quatro etapas e acrescenta a
+escuta testCarrier() mostrada no exemplo envia. Mantem o CRC em software
+que ja existia no projeto.
+
+Isso e uma versao didatica, nao uma implementacao completa do MACAW original.
+O artigo original inclui tambem DS, RRTS e regras de backoff compartilhado:
+https://pdos.csail.mit.edu/archive/decouto/papers/bharghavan94.pdf
+Essas etapas adicionais nao aparecem nos exemplos consultados da aula.
+
+## Pacote
+
+| Byte | Conteudo |
 |---|---|
-| 0 | rede: 0xA7 |
-| 1 | origem no nibble alto; destino no baixo |
-| 2 | tipo no nibble alto; sequência no baixo |
-| 3 | dado; duração da reserva no RTS/CTS; zero no ACK |
-| 4 | CRC-8 dos bytes 0..3 |
+| 0 | Origem: 0, 1 ou 2 |
+| 1 | Destino: 0, 1 ou 2 |
+| 2 | Tipo |
+| 3 | Sequencia: 0 a 15 |
+| 4 | Valor do sensor; zero nos controles |
+| 5 | CRC-8 dos cinco primeiros bytes |
 
-CRC: polinômio 0x07, inicial 0xA7, sem reflexão e sem XOR final.
-Origens/destinos: 0=gateway, 1=nó 1, 2=nó 2. Seq varia de 0 a 15 por destino.
+Os campos sao diretos, sem juntar origem/destino nem tipo/sequencia no
+mesmo byte. O CRC usa polinomio 0x07 e inicio 0xA7, como antes. AutoAck e
+CRC do radio continuam desligados. O pacote tem seis bytes fixos.
 
-| Tipo | Nome | Uso |
+| Tipo | Valor | Uso |
 |---|---|---|
-| 2 | ACK | confirma o dado do salto |
-| 3 | ENVIA | nó envia ao gateway para repasse |
-| 4 | REPASSE | gateway encaminha ao outro nó |
-| 5 | ENTREGUE | informa ao remetente que o destino confirmou |
-| 6 | NAO_ENTREGUE | informa falha no repasse |
-| 7 | RTS | pede autorização; VALOR=90 ms |
-| 8 | CTS | concede autorização; VALOR=90 ms |
+| DADOS | 0 | Sensor envia ao gateway |
+| ACK | 1 | Confirma o dado de um salto |
+| RTS | 2 | Pede autorizacao para enviar |
+| CTS | 3 | Autoriza o envio |
+| REPASSE | 4 | Gateway envia ao outro sensor |
+| ENTREGUE | 5 | Gateway avisa que o outro sensor confirmou |
+| NAO_ENTREGUE | 6 | Gateway avisa que nao conseguiu o repasse |
 
-## Acesso ao meio
+## Onde esta cada passo
 
-Cada envio confiável dos tipos 3..6 usa:
-
-```text
-carrier sense → RTS → CTS → DATA → ACK
-```
-
-Só RTS disputa o meio. CTS, DATA autorizado e ACK usam a reserva.
-CTS precisa corresponder à origem, destino e seq esperados. Sem CTS, não há
-DATA. Dado com CRC inválido ou sem reserva válida não recebe ACK.
-
-Terceiros que ouvem RTS aguardam até 30 ms; ao ouvir CTS, reservam até 90 ms.
-ACK correspondente libera a reserva; sem ACK, ela expira por `millis()`.
-A reserva local não obriga outras equipes a esperar e não elimina colisões.
-
-Cada retry refaz RTS/CTS e mantém os bytes e seq do DATA. Duplicata recebe
-novo ACK, mas não é processada novamente. Um receptor ocupado ou sem espaço
-não concede um novo RTS. Esperas continuam atendendo o rádio.
-
-## Parâmetros
-
-| Parâmetro | Valor |
-|---|---|
-| Canal | 103 |
-| Taxa / potência | 250 kbps / PA_LOW |
-| Endereço TX/RX | 0x3030303030 |
-| AutoAck / CRC do rádio | desligados; feitos em software |
-| Timeout CTS / ACK | 30 ms / 30 ms |
-| Reserva CTS | 90 ms |
-| Tentativas | 5 no máximo |
-| Backoff | sorteio de 5 a 19 ms |
-| Carrier sense | RPD, espera de 200 µs antes da leitura |
-| Canal ocupado | até 10 esperas de 2 a 9 ms; depois nova tentativa |
-| Confirmação fim a fim | até 1500 ms |
-| Envio dos nós | mudança de faixa ou atualização periódica (3,7 s e 4,4 s) |
-| Estatísticas | a cada 10 s |
-
-PA_LOW foi mantido após os testes de bancada. O canal 103 foi atribuído pelo
-professor; o código-base usa 37. A etapa no canal do Wi-Fi exige rever esse valor com o
-professor. ACK/CTS precisam chegar rapidamente; por isso não disputam o meio
-novamente. A reserva de 90 ms permite concluir a troca e limita bloqueios
-quando um controle se perde. Esses tempos não são os do padrão Wi-Fi.
-
-## Encaminhamento
+`loop()` dos nos le o sensor e chama `enviaComAck(0, DADOS, valor)`.
+`enviaComAck()` faz a mesma troca para DADOS, REPASSE e avisos de entrega:
 
 ```text
-nó 1 → gateway: ENVIA (RTS/CTS/DATA/ACK)
-gateway → nó 2: REPASSE (RTS/CTS/DATA/ACK)
-gateway → nó 1: ENTREGUE ou NAO_ENTREGUE (RTS/CTS/DATA/ACK)
+esperaCanalLivre -> RTS -> espera CTS -> dado -> espera ACK
 ```
 
-ACK confirma somente um salto. ENTREGUE depende do ACK do destino final.
-A confirmação de repasse registrada no banco não garante que o aviso
-ENTREGUE voltou ao remetente.
+`esperaCanalLivre()` chama `carrierSense()`: reinicia a escuta, espera 200 us
+e consulta `radio.testCarrier()`. Esse detector indica energia acima do
+limiar do radio. Nao mede todo ruido possivel. Se ocupado, espera de 5 a
+20 ms atendendo o radio, ate o limite de 100 ms por tentativa.
 
-## Aplicação
+`recebe()` confere CRC, enderecos, tipo e sequencia. `atende()` responde ao
+RTS com CTS e guarda uma autorizacao local por ate 300 ms. So aceita o dado
+com a origem e a sequencia autorizadas. O ACK encerra essa autorizacao.
+CTS e ACK respondem diretamente, sem disputar o canal de novo.
 
-HC-SR04 em D3/TRIG e D2/ECHO, alimentado em 5 V. Captura do eco por interrupção,
-timeout de 30 ms e intervalo nominal de 200 ms, sem esperar bloqueado pelo eco.
+Cada tentativa espera ate 100 ms por CTS e por ACK. Sem CTS, nao transmite
+o dado. Sao ate cinco tentativas, com espera aleatoria de 5 a 50 ms entre
+elas. Todas repetem o mesmo dado e a mesma sequencia. Duplicata recebe ACK,
+mas nao e entregue de novo a aplicacao. A sequencia so avanca para o proximo
+envio ao mesmo destino. Uma volta de sequencia ou um reset ainda pode
+confundir mensagens antigas.
 
-No byte VALOR, 1..200 representa distância em passos de 20 mm, arredondada.
-Zero indica leitura inválida, fora de 20..4000 mm ou com mais de 2 s.
-Resolução de transporte não equivale à precisão física do sensor.
+A reserva e local: nao ha NAV para quem escuta uma conversa de terceiros.
+Um receptor transmitindo ou com um dado pendente nao concede outro RTS.
+Isso simplifica a versao inicial, mas nao garante ausencia de colisoes.
 
-Na montagem do contador, os dois nós têm HC-SR04. Cada nó adianta um envio
-quando a amostra muda de faixa (inválida, até 60 cm, intermediária ou a partir
-de 70 cm). As mensagens periódicas continuam atualizando o painel em repouso.
-O gateway registra o resultado do repasse e o tempo local. O servidor usa a
-ordem desses registros para determinar o sentido. Retransmissões e contenção
-podem atrasar a observação de uma borda. A janela e o rearme estão descritos
-no [README](README.md).
-Os sketches `gateway/gateway.ino`, `no1/no1.ino` e `no2/no2.ino` já definem
-a identificação de cada placa (0..2), sem ajuste manual ao gravar. Usam o
-mesmo código em `firmware/principal.h`, com links para os cabeçalhos no Linux.
-`NO2_TEM_SENSOR`, em `config.h`, habilita a segunda leitura e sua identificação
-no gateway; manter o mesmo valor nas três placas. O enlace fica em `enlace.h`
-e a captura do sensor em `hcsr04.h`, sem cópias por placa. Canal e identificação
-são independentes: o canal 103 é comum às três; a identificação distingue quem
-envia e quem recebe os quadros e confirmações.
-O gateway imprime eventos `APP` após tratar o repasse. Flask valida esses
-registros e guarda horário de chegada, nó, seq, valor, distância e confirmação
-no SQLite. Dados com mais de 15 s aparecem como antigos no painel.
+## Repasse e painel
 
-## Estatísticas e validação
+```text
+no 1 -> gateway: DADOS
+gateway -> no 2: REPASSE
+gateway -> no 1: ENTREGUE ou NAO_ENTREGUE
+```
 
-`env/ack/falha`: transações iniciadas, confirmadas e esgotadas.
-`retx`: novas tentativas, mesmo quando não houve DATA por falta de CTS.
-`entr/naoentr/semconf`: entrega fim a fim, falha e ausência de aviso.
-`ocup/nav/cs_abort`: esperas por energia, reserva e limite de carrier sense.
-`dup/crc/alheio/txerr`: duplicatas, CRC inválido, outra rede e erro de envio.
-`rts/cts_tx/cts_rx/cts_timeout/sem_reserva`: controles e dados sem concessão.
+No sentido contrario, trocam-se os nos 1 e 2. Cada seta usa RTS/CTS/dado/ACK.
+ACK confirma um salto. ENTREGUE depende do ACK do outro no. O proprio aviso
+de entrega tambem pode falhar; o resultado e mostrado na serial.
 
-Testes físicos realizados com um sensor e nó 2 em teste:
+O gateway mantem o formato serial `APP` para o servidor existente e registra
+em `t_ms` o instante em que recebeu o dado. O painel conta passagens pelo
+recebimento das leituras; um pacote perdido ainda pode perder uma passagem.
 
-- 60 s com RTS/CTS: 28 entregas fim a fim; sem falha definitiva.
-- CTS omitido: repetiu RTS, sem DATA antes de CTS.
-- ACK omitido: repetiu RTS/CTS/DATA; processamento único no receptor.
-- CRC alterado: descarte e recuperação por retransmissão.
-- Destino desligado: aviso de falha validado na versão anterior sem RTS/CTS.
-- Canal ocupado simulado: espera validada na versão anterior.
-- Sensor, Flask, banco e painel validados com dados reais.
+## Sensor e configuracao
 
-Contenção/NAV sob carga e interferência real ainda precisam de teste.
-Repetir o ensaio de destino desligado com RTS/CTS e validar os dois sensores.
-Sequência de 4 bits e inicial aleatório não garantem tratamento de pacotes
-antigos após resets ou atraso maior que uma volta da sequência.
+Canal 103, 250 kbps, PA_LOW, CE=D7, CSN=D8 e endereco 0x3030303030 nas tres
+placas. Alterar canal nas tres quando o professor pedir.
 
-Na versão do contador, os três sketches compilaram. O ensaio com serial simulada
-levou oito leituras até a API e registrou uma entrada e uma saída no SQLite.
-A caminhada real e as quatro condições de canal ainda precisam de bancada.
+HC-SR04: TRIG=D3, ECHO=D2. `leSensor()` usa `pulseIn()` com timeout de 30 ms.
+Nao inicia essa medicao durante uma troca que ja recebeu autorizacao.
+O radio pode aguardar ate 30 ms se um RTS chegar durante a medicao.
+
+Valor 1..200 representa passos de 2 cm. Zero indica leitura invalida.
+Mede nominalmente a cada 200 ms, envia na mudanca de faixa (ate 60 cm,
+intermediaria, a partir de 70 cm ou invalida) e atualiza a cada 3,7 s/no 1
+ou 4,4 s/no 2. Se falhar o envio, tenta a leitura atual no proximo ciclo.
+As esperas de radio atrasam as medicoes. Esta versao prioriza leitura do
+codigo e deve ser medida na bancada antes de qualquer ajuste de desempenho.
+
+## Conferir na bancada
+
+Regravar as tres placas: esta versao nao conversa com o pacote anterior.
+Testar primeiro sem ruido, depois com interferencia fraca. Conferir tambem:
+destino desligado, perda de CTS (nenhum dado enviado), perda de ACK (dado
+repetido sem processar duas vezes) e pacote com CRC errado (sem ACK).
+
+Os logs `TX:` e `RX:` mostram os seis bytes em hexadecimal.
+`scripts/valida_handshake.py` confere RTS/CTS/dado/ACK nesse formato.
+O validador de logs nao substitui teste fisico nem executa o firmware.

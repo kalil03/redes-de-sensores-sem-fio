@@ -29,19 +29,19 @@ def valida(path, node):
     errors = []
     tipos = set()
     for i, line in enumerate(lines):
-        m = re.match(r'^(TX|RX): ((?:[0-9A-F]{2} ){4}[0-9A-F]{2})', line)
+        m = re.match(r'^(TX|RX): ((?:[0-9A-F]{2} ){5}[0-9A-F]{2})', line)
         if not m:
             continue
         raw = bytes.fromhex(m[2])
-        if raw[0] != 0xA7 or crc8(raw[:4]) != raw[4]:
+        if crc8(raw[:5]) != raw[5]:
             continue
-        orig, dest, tipo, seq = raw[1] >> 4, raw[1] & 15, raw[2] >> 4, raw[2] & 15
+        orig, dest, tipo, seq, valor = raw[:5]
         if m[1] == 'TX' and orig == node:
             key = (dest, seq)
-            if tipo == 7 and raw[3] == 90:
+            if tipo == 2 and valor == 0:
                 state[key] = 'rts'
                 rts += 1
-            elif 3 <= tipo <= 6:
+            elif tipo in (0, 4, 5, 6):
                 if state.get(key) != 'cts':
                     errors.append(f'linha {i+1}: DATA sem CTS: {line}')
                 state[key] = 'data'
@@ -49,10 +49,10 @@ def valida(path, node):
                 data += 1
         elif m[1] == 'RX' and dest == node:
             key = (orig, seq)
-            if tipo == 8 and raw[3] == 90 and state.get(key) == 'rts':
+            if tipo == 3 and valor == 0 and state.get(key) == 'rts':
                 state[key] = 'cts'
                 cts += 1
-            elif tipo == 2 and raw[3] == 0 and state.get(key) == 'data':
+            elif tipo == 1 and valor == 0 and state.get(key) == 'data':
                 state[key] = 'ack'
                 complete += 1
     return dict(no=node, rts_enviados=rts, cts_correspondentes=cts,

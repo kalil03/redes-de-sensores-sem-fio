@@ -10,6 +10,36 @@ fora                  porta                  dentro
             [no 1]  ←────────  [no 2]        saida
 ```
 
+## codigo desta branch
+
+Cada placa tem seu codigo inteiro em um arquivo: `no1/no1.ino`,
+`no2/no2.ino` e `gateway/gateway.ino`. Abra esses arquivos diretamente na
+Arduino IDE. Nao precisa preparar nem copiar cabecalhos.
+
+O protocolo usa campos diretos, como nos exemplos da aula: origem, destino,
+tipo, sequencia e valor. O sexto byte e o CRC-8 em software que ja existia.
+As tres placas precisam ser regravadas juntas: o formato anterior e diferente.
+
+O fluxo de envio esta em `enviaComAck()`:
+
+1. `esperaCanalLivre()` chama `carrierSense()` antes do RTS.
+2. `carrierSense()` reinicia a escuta, espera 200 us e chama `testCarrier()`.
+   Verdadeiro significa que o canal parece livre.
+3. Envia RTS e espera CTS. So depois do CTS envia o dado e espera ACK.
+4. Se falhar, espera um tempo aleatorio e repete, ate cinco tentativas.
+
+`atende()` responde RTS com CTS e dado com ACK. Dado repetido recebe outro
+ACK, sem executar a aplicacao outra vez. O gateway repassa ao outro no e
+avisa ao remetente se o repasse foi confirmado.
+
+A reserva agora e apenas local, entre quem pediu e quem concedeu o CTS.
+Nao ha NAV de terceiros nem a estrutura de estatisticas da versao anterior.
+O sensor usa `pulseIn()` com limite de 30 ms, fora das trocas ja autorizadas.
+O canal continua 103, e o painel continua recebendo o mesmo formato `APP`.
+
+O carrier sense pode nao detectar ruido fraco e nao garante entrega.
+Esta versao precisa do teste com as tres placas, primeiro sem interferencia.
+
 ## na bancada
 
 | placa | onde fica | o que faz |
@@ -33,7 +63,7 @@ Esses limites sao o ponto de partida pra bancada. O teste e de **uma pessoa por 
 O [guia de instalacao](docs/instalacao.md) tem o passo a passo pra Linux e Windows, incluindo gravacao na Arduino IDE, porta USB, firewall e copia do historico. Na primeira vez com esta versao, grave os tres sketches. Depois, com as placas ja gravadas, basta alimentar os nos e conectar o gateway ao PC.
 
 ```bash
-git clone --branch develop https://github.com/kalil03/redes-de-sensores-sem-fio.git
+git clone --branch mudanca https://github.com/kalil03/redes-de-sensores-sem-fio.git
 cd redes-de-sensores-sem-fio
 python3 -m venv .venv
 .venv/bin/python -m pip install -r servidor/requirements.txt
@@ -47,7 +77,7 @@ Troque `/dev/ttyUSB2` pela porta do gateway. Abra `http://127.0.0.1:5000` no PC.
 
 O no mede a distancia e avisa o gateway assim que a leitura muda de faixa. O gateway repassa ao outro no, avisa o remetente sobre a entrega e escreve a leitura na USB. O servidor Flask reconhece a sequencia, grava a passagem e atualiza o painel. O contador usa as leituras recebidas pelo gateway. A coluna de repasse mostra se o outro no confirmou o salto.
 
-Os tres radios usam o **canal 103**. Antes do RTS, o transmissor escuta o canal. Recebido o CTS, envia o dado e espera o ACK. Cada quadro tem 5 bytes e CRC-8 em software. A sequencia evita processar duas vezes um dado retransmitido. Os tempos, o backoff e os contadores de falha estao no [protocolo](PROTOCOLO.md).
+Os tres radios usam o **canal 103**. Antes do RTS, o transmissor escuta o canal. Recebido o CTS, envia o dado e espera o ACK. Cada quadro tem 6 bytes e CRC-8 em software. A sequencia evita processar duas vezes um dado retransmitido. Os tempos e o backoff estao no [protocolo](PROTOCOLO.md).
 
 ## conferir uma passagem
 

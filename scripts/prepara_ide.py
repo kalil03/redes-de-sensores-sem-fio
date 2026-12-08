@@ -1,4 +1,4 @@
-"""Prepara sketches independentes para a Arduino IDE, sem links simbólicos."""
+"""Copia os tres sketches completos para build/arduino (opcional)."""
 from pathlib import Path
 import shutil
 
@@ -10,8 +10,6 @@ def main():
         destino = saida / nome
         destino.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(raiz / nome / f'{nome}.ino', destino / f'{nome}.ino')
-        for arquivo in (raiz / 'firmware').glob('*.h'):
-            shutil.copyfile(arquivo, destino / arquivo.name)
         print(destino / f'{nome}.ino')
 
 

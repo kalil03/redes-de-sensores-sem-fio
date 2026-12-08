@@ -43,7 +43,7 @@ após a instalação e conferir `git --version` e `py --version`.
 Clonar e entrar na pasta, tanto no Linux quanto no PowerShell:
 
 ```bash
-git clone --branch develop https://github.com/kalil03/redes-de-sensores-sem-fio.git
+git clone --branch mudanca https://github.com/kalil03/redes-de-sensores-sem-fio.git
 cd redes-de-sensores-sem-fio
 ```
 
@@ -79,28 +79,16 @@ Para placas novas ou após alterar o firmware:
 1. Instalar a [Arduino IDE](https://docs.arduino.cc/software/ide-v2/tutorials/getting-started/ide-v2-downloading-and-installing).
 2. No Gerenciador de Placas, instalar **Arduino AVR Boards**, da Arduino.
 3. No Gerenciador de Bibliotecas, instalar **RF24**, de TMRh20.
-4. Preparar os sketches com um dos comandos abaixo.
-
-Linux:
-
-```bash
-.venv/bin/python scripts/prepara_ide.py
-```
-
-Windows — PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe scripts/prepara_ide.py
-```
-
-O comando copia as fontes para `build/arduino/`, sem depender dos links
-simbólicos do repositório. Usar esses arquivos na IDE em qualquer sistema:
+4. Abrir o `.ino` da placa diretamente no repositorio:
 
 | Arquivo a abrir | Placa desta equipe |
 |---|---|
-| `build/arduino/gateway/gateway.ino` | 0x2a — gateway |
-| `build/arduino/no1/no1.ino` | 0x2d — nó 1 |
-| `build/arduino/no2/no2.ino` | 0x32 — nó 2 |
+| `gateway/gateway.ino` | 0x2a — gateway |
+| `no1/no1.ino` | 0x2d — nó 1 |
+| `no2/no2.ino` | 0x32 — nó 2 |
+
+Cada arquivo ja contem todo o codigo da placa. Nao precisa gerar `build/arduino/`.
+O script `scripts/prepara_ide.py` continua disponivel como copia opcional.
 
 Para cada placa, selecionar **Arduino Nano**, processador **ATmega328P (Old
 Bootloader)** e a porta correspondente. Clicar em **Verificar** e depois
@@ -112,13 +100,14 @@ As identificações já estão definidas; não editar `MEU_ID`. O canal é **103
 nas três placas**, atribuído pelo professor. Canal escolhe a frequência;
 identificação distingue quem envia e quem recebe.
 
-O firmware do contador usa os dois sensores (`NO2_TEM_SENSOR=1`). Na primeira
+Regravar as tres placas: o pacote de 6 bytes desta branch e diferente do anterior.
+O firmware do contador usa os dois sensores. Na primeira
 montagem do contador, gravar a versão atual nos três Nanos. Os nós enviam as
 mudanças de faixa assim que as detectam.
 
-Editar as fontes em `firmware/`; `build/arduino/` é uma cópia gerada e será
-sobrescrita pelo preparador. Manter os quatro cabeçalhos junto de cada `.ino`.
-Não mudar fiação, canal ou tempos para transferir o projeto de computador.
+Editar diretamente `no1/no1.ino`, `no2/no2.ino` e `gateway/gateway.ino`.
+Canal e tempos estao no inicio de cada arquivo; manter os mesmos valores
+nas tres placas. O diretorio `build/arduino/`, se gerado, e apenas uma copia.
 
 ## 4. Descobrir a porta USB do gateway
 
@@ -236,7 +225,7 @@ Esses testes não verificam a fiação, o rádio ou os sensores reais.
 | `Address already in use` | Encerrar o outro servidor ou usar `--port 5001` e acessar essa porta |
 | Painel conectado, sem novos dados | Alimentação, antenas, firmware dos três nós e configuração do rádio |
 | Distância inválida | VCC=5V, GND, TRIG=D3, ECHO=D2 e posição do objeto |
-| Erro nos cabeçalhos ao compilar | Executar `scripts/prepara_ide.py` e abrir o sketch em `build/arduino/` |
+| Erro ao compilar | Abrir o `.ino` da placa e conferir a instalacao da biblioteca RF24 |
 
 Para diagnóstico dos três seriais, com o servidor parado, somente no Linux:
 
